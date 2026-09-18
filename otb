@@ -5,7 +5,7 @@
 # Copyright (c) 2026 oatbiscuit (https://github.com/oatbiscuit/)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-readonly VERSION="0.2.0"
+readonly VERSION="0.2.1"
 readonly APP_DIR="otb"
 readonly XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 readonly XDG_DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
@@ -1146,7 +1146,7 @@ Options:
     --template      [STR]   Override import template for this command.
     --dry-run               Show what would be done without executing.
     -d, --delete            Delete duplicates (dupes only).
-    --fix                   Update hashes for currupted/edited files (audit only)
+    --fix                   Update hashes for corrupted/edited files (audit only)
     --add                   Add new files to checksums (audit only)
     -v, --verbose           Show detailed output.
     -h, --help              Show this help message.
