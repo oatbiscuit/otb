@@ -5,7 +5,7 @@
 # Copyright (c) 2026 oatbiscuit (https://github.com/oatbiscuit/)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-readonly VERSION="0.1.0"
+readonly VERSION="0.2.0"
 readonly APP_DIR="otb"
 readonly XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 readonly XDG_DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
@@ -114,11 +114,14 @@ root_dir = ~/Pictures
 
 # Import organization template
 # Available variables:
-#   %Y - Year (e.g., 2026)
-#   %m - Month (e.g., 05)
-#   %d - Day (e.g., 10)
-#   %f - Filename (without extension)
-#   %e - File extension (e.g., jpg)
+#   %Y                  - Year (e.g., 2026)
+#   %m                  - Month (e.g., 05)
+#   %d                  - Day (e.g., 10)
+#   %f                  - Filename (without extension)
+#   %e                  - File extension (e.g., jpg)
+#   %type               - File type (image/raw/video/doc/audio/archive/other)
+#   %camera             - Camera make from EXIF (empty if not present)
+#   %model              - Camera model from EXIF (empty if not present)
 # Examples:
 #   %Y/%m              -> 2026/10/
 #   %Y-%m-%d           -> 2026-05-10/
@@ -216,10 +219,23 @@ get_sidecar_path() {
     echo "$result"
 }
 
+get_file_type() {
+    _lower=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
+    case "$_lower" in
+        *.jpg|*.jpeg|*.png|*.gif|*.bmp|*.tiff|*.webp) echo "image" ;;
+        *.cr2|*.cr3|*.nef|*.arw|*.dng|*.orf|*.rw2|*.raf|*.pef|*.srw) echo "raw" ;;
+        *.mp4|*.mov|*.avi|*.mkv|*.webm) echo "video" ;;
+        *.pdf|*.doc|*.docx|*.txt|*.md|*.odt) echo "doc" ;;
+        *.mp3|*.flac|*.wav|*.ogg|*.m4a) echo "audio" ;;
+        *.zip|*.tar|*.gz|*.bz2|*.xz|*.7z) echo "archive" ;;
+        *) echo "other" ;;
+    esac
+}
+
 is_image_file(){
     _lower=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
     case "$_lower" in
-        *.jpg|*.jpeg|*.png|*.gif|*.cr2|*.nef|*.arw|*.dng|*.orf|*.rw2|*.raf|*.pef|*.srw) return 0 ;;
+        *.jpg|*.jpeg|*.png|*.gif|*.cr2|*.cr3|*.nef|*.arw|*.dng|*.orf|*.rw2|*.raf|*.pef|*.srw) return 0 ;;
         *) return 1 ;;
     esac
 }
@@ -232,6 +248,22 @@ find_images() {
         fi
     done
     return 0
+}
+
+get_camera_make() {
+    file="$1"
+    _make=$(exiftool -s3 -Make "$file" 2>/dev/null | head -1)
+    if [ -n "$_make" ]; then
+        sanitize_filename "$_make"
+    fi
+}
+
+get_camera_model() {
+    file="$1"
+    _model=$(exiftool -s3 -Model "$file" 2>/dev/null | head -1)
+    if [ -n "$_model" ]; then
+        sanitize_filename "$_model"
+    fi
 }
 
 has_sidecar() {
@@ -620,6 +652,25 @@ build_target_path() {
     result=$(echo "$result" | sed "s/%f/$basename/g")
     result=$(echo "$result" | sed "s/%e/$extension/g")
 
+    case "$result" in
+        *%type*)
+            _type=$(get_file_type "$file")
+            result=$(echo "$result" | sed "s/%type/$_type/g")
+            ;;
+    esac
+    case "$result" in
+        *%camera*)
+            _camera=$(get_camera_make "$file")
+            result=$(echo "$result" | sed "s/%camera/$_camera/g")
+            ;;
+    esac
+    case "$result" in
+        *%model*)
+            _model=$(get_camera_model "$file")
+            result=$(echo "$result" | sed "s/%model/$_model/g")
+            ;;
+    esac
+
     result=$(echo "$result" | sed 's/\/\//\//g' | sed 's/^\/\///')
     echo "$result"
 }
@@ -953,14 +1004,31 @@ cmd_dupes() {
 }
 
 cmd_audit() {
-    dir="${1:-$(get_root)}"
+    fix_flag=0
+    add_flag=0
 
-    [ ! -d "$dir" ] && die "audit: '$dir' is not a directory"
+    while [ "$#" -gt 0 ]; do
+        case "$1" in
+            --fix) fix_flag=1; shift ;;
+            --add) add_flag=1; shift ;;
+            -*) die "audit: unknown option '$1'" ;;
+            *) shift ;;
+        esac
+    done
 
     if [ ! -s "$CHECKSUMS_FILE" ]; then
         log 'audit: no checksums found'
         return 0
     fi
+
+    if [ "$DRY_RUN" -eq 1 ]; then
+        log 'audit: DRY RUN: no changes will be made'
+    fi
+
+    tmp_known=$(mktemp) || die 'audit: could not create temp file'
+    tmp_fs=$(mktemp) || die 'audit: could not create temp file'
+    tmp_files=$(mktemp) || die 'audit: could not create temp file'
+    trap 'rm -f "$tmp_known" "$tmp_fs" "$tmp_files"' EXIT INT TERM
 
     log 'audit: checking known files...'
 
@@ -968,13 +1036,25 @@ cmd_audit() {
     ok=0
     corrupted=0
     missing=0
+    fixed=0
+    removed=0
 
     while IFS="$SEP" read -r hash path _ <&3; do
         total=$((total + 1))
+        printf '%s\n' "$path" >> "$tmp_known"
 
         if [ ! -f "$path" ]; then
             missing=$((missing + 1))
             log "audit: MISSING $path"
+            if [ "$fix_flag" -eq 1 ]; then
+                if [ "$DRY_RUN" -eq 1 ]; then
+                    log "audit: WOULD REMOVE $path"
+                else
+                    checksums_remove "$path"
+                    log "audit: REMOVED $path"
+                fi
+                removed=$((removed + 1))
+            fi
             continue
         fi
 
@@ -984,10 +1064,53 @@ cmd_audit() {
         else
             corrupted=$((corrupted + 1))
             log "audit: CORRUPT $path"
+            if [ "$fix_flag" -eq 1 ]; then
+                if [ "$DRY_RUN" -eq 1 ]; then
+                    log "audit: WOULD FIX $path"
+                else
+                    checksums_remove "$path"
+                    printf '%s%s%s%s%s\n' \
+                        "$current" "$SEP" "$path" "$SEP" "$(date +%s)" \
+                        >> "$CHECKSUMS_FILE"
+                    log "audit: FIXED $path"
+                fi
+                fixed=$((fixed + 1))
+            fi
         fi
     done 3< "$CHECKSUMS_FILE"
 
-    log "audit: $total files, $ok ok, $corrupted corrupted, $missing missing"
+    log 'audit: scanning filesystem...'
+    find_images "$(get_root)" > "$tmp_fs"
+
+    new_count=0
+    added=0
+
+    while IFS= read -r file; do
+        if ! grep -qFx "$file" "$tmp_known"; then
+            new_count=$((new_count + 1))
+            log "audit: NEW $file"
+            if [ "$add_flag" -eq 1 ]; then
+                hash=$(b3sum "$file" 2>/dev/null | cut -d' ' -f1 || true)
+                if [ -n "$hash" ]; then
+                    if [ "$DRY_RUN" -eq 1 ]; then
+                        log "audit: WOULD ADD $file"
+                    else
+                        printf '%s%s%s%s%s\n' \
+                            "$hash" "$SEP" "$file" "$SEP" "$(date +%s)" \
+                            >> "$CHECKSUMS_FILE"
+                        log "audit: ADDED $file"
+                    fi
+                    added=$((added + 1))
+                fi
+            fi
+        fi
+    done < "$tmp_fs"
+
+    log "audit: $total known, $ok ok, $corrupted corrupted, $missing missing, $new_count new"
+    [ "$fixed" -gt 0 ] && log "audit: $fixed fixed"
+    [ "$removed" -gt 0 ] && log "audit: $removed removed"
+    [ "$added" -gt 0 ] && log "audit: $added added"
+
     if [ "$corrupted" -gt 0 ] || [ "$missing" -gt 0 ]; then
         return 1
     fi
@@ -1023,6 +1146,8 @@ Options:
     --template      [STR]   Override import template for this command.
     --dry-run               Show what would be done without executing.
     -d, --delete            Delete duplicates (dupes only).
+    --fix                   Update hashes for currupted/edited files (audit only)
+    --add                   Add new files to checksums (audit only)
     -v, --verbose           Show detailed output.
     -h, --help              Show this help message.
     -V, --version           Show version information.
@@ -1038,6 +1163,9 @@ Template Variables:
     %d                      Day (e.g., 15)
     %f                      Filename (without extension)
     %e                      File extension (e.g., jpg)
+    %type                   File type (image/raw/video/doc/...)
+    %camera                 Camera make (from EXIF, empty if absent)
+    %model                  Camera model (from EXIF, empty if absent)
 EOF
 }
 
