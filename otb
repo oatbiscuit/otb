@@ -5,7 +5,7 @@
 # Copyright (c) 2026 oatbiscuit (https://github.com/oatbiscuit/)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-readonly VERSION="0.2.1"
+readonly VERSION="0.2.2"
 readonly APP_DIR="otb"
 readonly XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 readonly XDG_DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
@@ -1015,11 +1015,6 @@ cmd_audit() {
             *) shift ;;
         esac
     done
-
-    if [ ! -s "$CHECKSUMS_FILE" ]; then
-        log 'audit: no checksums found'
-        return 0
-    fi
 
     if [ "$DRY_RUN" -eq 1 ]; then
         log 'audit: DRY RUN: no changes will be made'
