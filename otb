@@ -5,7 +5,7 @@
 # Copyright (c) 2026 oatbiscuit (https://github.com/oatbiscuit/)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-readonly VERSION="0.2.2"
+readonly VERSION="0.2.3"
 readonly APP_DIR="otb"
 readonly XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 readonly XDG_DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
@@ -1075,7 +1075,7 @@ cmd_audit() {
     done 3< "$CHECKSUMS_FILE"
 
     log 'audit: scanning filesystem...'
-    find_images "$(get_root)" > "$tmp_fs"
+    find "$(get_root)" -type f ! -name '*.xmp' 2>/dev/null > "$tmp_fs"
 
     new_count=0
     added=0
