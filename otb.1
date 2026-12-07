@@ -1,0 +1,273 @@
+.TH OTB 1 "2026" "otb 0.2.3" "User Commands"
+.SH NAME
+otb \- oatbiscuit's tool box for photo library management
+.SH SYNOPSIS
+.B otb
+[\fIOPTION\fR]... [\fICOMMAND\fR] [\fIARGUMENTS\fR]...
+.SH DESCRIPTION
+.B otb
+is a POSIX shell toolbox for organizing, tagging, rating, and auditing
+personal media collections. It imports files from cameras and folders into
+a structured library, writes tags and star ratings into XMP sidecar files
+via \fBexiftool\fP(1), detects duplicate files using BLAKE3 checksums, and
+verifies library integrity.
+.SH COMMANDS
+.TP
+.BR i ", " import " [\fIDIR\fR]"
+Import files from \fIDIR\fP (a folder or mounted media device) into the
+library root. Files are placed according to the import template and
+existing files are skipped when byte-identical (compared by BLAKE3 hash).
+Non-identical collisions are renamed with a numeric suffix.
+.TP
+.BR t ", " tag " [\fIFILE\fR]..."
+Add tags to or remove tags from image files. Tags are stored in
+XMP sidecar files (or in the file itself when no sidecar exists).
+.TP
+.BR r ", " rate " [\fIFILE\fR]..."
+Assign, increment, decrement, clear, or list star ratings (1\-5) for
+image files.
+.TP
+.BR d ", " dupes
+Scan the checksum database for duplicate files and optionally delete
+redundant copies.
+.TP
+.BR a ", " audit
+Verify checksums of known files, detect missing or corrupted files, and
+optionally scan the filesystem for new, unregistered files.
+.TP
+.BR v ", " version
+Print version, copyright, and license information.
+.TP
+.B config
+Open the configuration file in \fI$EDITOR\fP.
+.TP
+.BR h ", " help
+Show the help message.
+.SH OPTIONS
+.TP
+.BI \-\-target " DIR"
+Override the library root directory for this invocation only.
+.TP
+.BI \-\-template " STR"
+Override the import path template for this invocation only.
+.TP
+.B \-\-dry\-run
+Show what would be done without making any changes.
+.TP
+.BR \-d ", " \-\-delete
+When used with \fBdupes\fP, prompt for and delete redundant copies.
+.TP
+.B \-\-fix
+When used with \fBaudit\fP, update stored hashes for corrupted or edited
+files and remove entries for missing files.
+.TP
+.B \-\-add
+When used with \fBaudit\fP, register newly discovered files in the
+checksum database.
+.TP
+.BR \-v ", " \-\-verbose
+Show detailed per\-file output.
+.TP
+.BR \-h ", " \-\-help
+Display the help message and exit.
+.TP
+.BR \-V ", " \-\-version
+Display version information and exit.
+.SH TAG OPTIONS
+.TP
+.BI \-a ", " \-\-add " TAG"
+Add \fITAG\fP to each target file. May be repeated.
+.TP
+.BI \-d ", " \-\-delete " TAG"
+Remove \fITAG\fP from each target file. May be repeated.
+.TP
+.BR \-l ", " \-\-list
+List existing tags for each target file instead of modifying them.
+.TP
+.BR \-r ", " \-\-recursive
+Recurse into directories to discover image files.
+.SH RATE OPTIONS
+.TP
+.BI \-s ", " \-\-set " N"
+Set the rating to \fIN\fP (1\-5).
+.TP
+.BR \-u ", " \-\-up
+Increase the rating by one star (maximum 5).
+.TP
+.BR \-d ", " \-\-down
+Decrease the rating by one star (minimum 1).
+.TP
+.BR \-c ", " \-\-clear
+Clear the rating.
+.TP
+.BR \-l ", " \-\-list
+List existing ratings for each target file.
+.TP
+.BR \-r ", " \-\-recursive
+Recurse into directories to discover image files.
+.SH FILES
+.TP
+.I $XDG_CONFIG_HOME/otb/config
+Configuration file. Created with defaults on first run. Values use
+\fIkey = value\fP syntax; comments begin with \fB#\fP.
+.TP
+.I $XDG_DATA_HOME/otb/checksums
+Checksum database. Each line is a BLAKE3 hash, the file path, and a
+timestamp, separated by \fB|\fP.
+.TP
+.I $XDG_DATA_HOME/otb/metadata
+Cached tag and rating metadata, kept in sync with XMP sidecars.
+.SH ENVIRONMENT
+.TP
+.B IMG_ROOT
+Default library root (default: \fI$HOME/Pictures\fP).
+.TP
+.B IMPORT_TEMPLATE
+Default import path template (default: \fI%Y/%m\fP).
+.TP
+.B EDITOR
+Editor used by \fBotb config\fP (default: \fIvi\fP).
+.TP
+.B DRY_RUN
+Set to \fI1\fP to enable dry\-run mode.
+.TP
+.B VERBOSE
+Set to \fI1\fP to enable verbose output.
+.TP
+.B TEMPLATE
+Import template override (lower precedence than \fB\-\-template\fP).
+.TP
+.B NO_COLOR
+When set, disables ANSI color output.
+.TP
+.B XDG_CONFIG_HOME
+Base directory for configuration (default: \fI$HOME/.config\fP).
+.TP
+.B XDG_DATA_HOME
+Base directory for data files (default: \fI$HOME/.local/share\fP).
+.SH CONFIGURATION
+The configuration file recognizes the following keys:
+.TP
+.B root_dir
+Library root directory. Supports \fB~\fP and \fB$HOME\fP expansion.
+.TP
+.B import_template
+Import path template (see \fBTEMPLATE VARIABLES\fP).
+.TP
+.B editor
+Editor command used by \fBotb config\fP.
+.PP
+Precedence for configuration values (highest to lowest) is: command\-line
+options, environment variables, the configuration file, built\-in defaults.
+.SH TEMPLATE VARIABLES
+.TP
+.B %Y
+Year (e.g., 2026)
+.TP
+.B %m
+Month (e.g., 05)
+.TP
+.B %d
+Day (e.g., 10)
+.TP
+.B %f
+Filename without extension
+.TP
+.B %e
+File extension (e.g., jpg)
+.TP
+.B %type
+File type: image, raw, video, doc, audio, archive, or other
+.TP
+.B %camera
+Camera make from EXIF (empty if absent)
+.TP
+.B %model
+Camera model from EXIF (empty if absent)
+.SH DEPENDENCIES
+.TP
+.B b3sum
+BLAKE3 checksum utility, required for import, dupes, and audit.
+.TP
+.B exiftool
+Required for reading and writing EXIF/XMP metadata.
+.SH EXAMPLES
+Import the contents of a mounted camera:
+.PP
+.RS 4
+.nf
+otb import /media/camera/DCIM
+.fi
+.RE
+.PP
+Import using a custom template:
+.PP
+.RS 4
+.nf
+otb --template '%Y/%m/%d' import ~/incoming
+.fi
+.RE
+.PP
+Add and remove tags across a directory tree:
+.PP
+.RS 4
+.nf
+otb tag -r -a vacation -a 2026 -d draft ~/Pictures
+.fi
+.RE
+.PP
+Rate all images in a folder:
+.PP
+.RS 4
+.nf
+otb rate -r -u ~/Pictures/2026
+.fi
+.RE
+.PP
+Find and delete duplicates interactively:
+.PP
+.RS 4
+.nf
+otb dupes --delete
+.fi
+.RE
+.PP
+Audit the library and repair the checksum database:
+.PP
+.RS 4
+.nf
+otb audit --fix --add
+.fi
+.RE
+.SH EXIT STATUS
+.TP
+.B 0
+Success.
+.TP
+.B 1
+An error occurred (for \fBaudit\fP, also returned when corrupted or missing
+files are detected).
+.TP
+.B 2
+Invalid command line usage.
+.SH NOTES
+Tags and ratings are written to XMP sidecar files named
+\fI<filename>.xmp\fP alongside each image. When no sidecar exists, metadata
+is written to the image file itself. The metadata cache is refreshed
+automatically after tag and rate operations.
+.PP
+Duplicate detection relies on the checksum database populated during
+\fBimport\fP. Files added to the library by other means should be registered
+with \fBotb audit --add\fP.
+.SH BUGS
+Report bugs at: https://github.com/oatbiscuit/issues
+.SH AUTHOR
+Written by oatbiscuit.
+.SH COPYRIGHT
+Copyright (c) 2026 oatbiscuit. License GPL\-3.0\-or\-later: GNU GPL version 3
+or later <https://gnu.org/licenses/gpl.html>.
+This is free software: you are free to change and redistribute it.
+There is NO WARRANTY, to the extent permitted by law.
+.SH "SEE ALSO"
+.BR exiftool (1),
+.BR b3sum (1)
