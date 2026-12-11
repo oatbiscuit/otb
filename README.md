@@ -1,8 +1,8 @@
 # otb
-oatbiscuit's toolbox is a lightweight file organiser for the terminal, with a focus on photos.
+oatbiscuit's toolbox for photo library and file management
 
 ## why otb?
-- **Lightweight**: ~900 lines of POSIX shell
+- **Lightweight**: approximately 1200 lines of POSIX shell
 - **Non-destructive**: metadata in XMP sidecars, originals untouched
 - **Composable**: works with standard Unix tools
 - **Photo-aware**: EXIF-aware import, XMP tags/ratings
@@ -18,72 +18,36 @@ oatbiscuit's toolbox is a lightweight file organiser for the terminal, with a fo
 - `b3sum`: BLAKE3 hashing
 - `exiftool`: metadata
 
-Optional:
-- `$EDITOR`: for `otb config` (defaults to `vi`)
-
-## help menu
-```sh
-Usage: otb [OPTION] [COMMAND] [ARGUMENTS...]
-
-Commands (short/long):
-    i, import       [DIR]   Import files from a folder/media device.
-    t, tag          [FILE]  Add/remove tags from images.
-    r, rate         [FILE]  Rate images (1-5 stars).
-    d, dupes        [DIR]   Find duplicate files.
-    a, audit        [DIR]   Check integrity of file collection.
-    v, version              Show version information.
-    config                  Edit configuration file. 
-
-Options:
-    --target        [DIR]   Override root directory for this command.
-    --template      [STR]   Override import template for this command.
-    --dry-run               Show what would be done without executing.
-    -d, --delete            Delete duplicates (dupes only).
-    -v, --verbose           Show detailed output.
-    -h, --help              Show this help message.
-    -V, --version           Show version information.
-
-Environment Variables:
-    IMG_ROOT                Default file directory (default: $HOME/Pictures).
-    IMPORT_TEMPLATE         Default import template (default: %Y/%m).
-    EDITOR                  Editor for config/tag editing (default: vi).
-```
-
 ## examples
-
 ```sh
-# Import photos from a camera or download folder
-otb import ~/Downloads/
+# Import the contents of a mounted camera:
+otb import /media/camera/DCIM
 
-# Tag a photo
-otb tag -a sunset -a landscape photo.jpg
+# Import using a custom template:
+otb --template '%Y/%m/%d' import ~/incoming
 
-# Rate a photo
-otb rate -s 4 photo.jpg
+# Add and remove tags across a directory tree:
+otb tag -r -a vacation -a 2026 -d draft ~/Pictures
 
-# Find duplicates
-otb dupes
+# Rate all images in a folder:
+otb rate -r -u ~/Pictures/2026
 
-# Interactive delete of duplicates
+# Find and delete duplicates interactively:
 otb dupes --delete
 
-# Verify library integrity
-otb audit
-
-# Custom organization template
-otb --template "%Y/%m/%d" import ~/Downloads/
+# Audit the library and repair the checksum database:
+otb audit --fix --add
 ```
 
 ## configuration
-
 otb reads its config from `~/.config/otb/config` (XDG-compliant).
 
 ```sh
-otb config   # opens the config in $EDITOR
+# opens the config in $EDITOR:
+otb config
 ```
 
 ## data files
-
 otb stores its data in XDG-compliant locations:
 
 - `~/.config/otb/config`: configuration
@@ -104,7 +68,7 @@ make install
 ```sh
 otb --version
 # should output:
--> otb 0.1.0
+-> otb 0.2.5
 -> Copyright (c) 2026 oatbiscuit
 -> License GPL-3.0-or-later
 ```
@@ -115,5 +79,4 @@ make uninstall
 ```
 
 ## license
-
 GPL-3.0-or-later. See [COPYING](https://github.com/oatbiscuit/otb/blob/main/COPYING) for details.
