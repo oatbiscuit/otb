@@ -5,7 +5,7 @@
 # Copyright (c) 2026 oatbiscuit (https://github.com/oatbiscuit/)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-readonly VERSION="0.2.3"
+readonly VERSION="0.2.4"
 readonly APP_DIR="otb"
 readonly XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 readonly XDG_DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
@@ -20,7 +20,9 @@ IMG_ROOT="${IMG_ROOT:-${HOME}/Pictures}"
 EDITOR="${EDITOR:-vi}"
 DRY_RUN="${DRY_RUN:-0}"
 VERBOSE="${VERBOSE:-0}"
-TEMPLATE="${TEMPLATE:-%Y/%m}"
+FORCE="${FORCE:-0}"
+TEMPLATE="${TEMPLATE:-}"
+IMPORT_TEMPLATE="${IMPORT_TEMPLATE:-}"
 
 if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
     readonly C_YELLOW='\033[1;33m'
@@ -75,9 +77,13 @@ glob() {
 
 yn() {
     printf '%s [y/n]: ' "$1"
-    stty -icanon
-    answer=$(dd ibs=1 count=1 2>/dev/null || read -r answer)
-    stty icanon
+    if [ -t 0 ]; then
+        stty -icanon
+        answer=$(dd ibs=1 count=1 2>/dev/null || read -r answer)
+        stty icanon
+    else
+        read -r answer || answer=""
+    fi
     printf '\n'
     glob "$answer" '[yY]'
 }
@@ -87,7 +93,10 @@ ask_number() {
     max="$2"
     while :; do
         printf '%s [1-%d]: ' "$prompt" "$max" >&2
-        read -r answer
+        if ! read -r answer; then
+            printf '\n' >&2
+            return 1
+        fi
         case "$answer" in
             ''|*[!0-9]*) continue ;;
         esac
@@ -99,7 +108,10 @@ ask_number() {
 }
 
 cleanup_tmp() {
-    [ -n "${tmp_files:-}" ] && rm -f "$tmp_files"
+    if [ -n "${tmp_files:-}" ]; then
+        rm -f "$tmp_files"
+        tmp_files=""
+    fi
     trap - EXIT INT TERM
 }
 
@@ -591,7 +603,13 @@ EOF
         return 0
     fi
 
-    _pg_keep=$(ask_number "Which file to keep?" "$_pg_count")
+    if [ "$FORCE" -eq 1 ] && [ ! -t 0 ]; then
+        _pg_keep=1
+        verbose "dupes: --force with no tty, keeping file 1 in group $group_count"
+    elif ! _pg_keep=$(ask_number "Which file to keep?" "$_pg_count"); then
+        verbose "dupes: skipped group $group_count (no input)"
+        return 0
+    fi
     _pg_to_delete=$((_pg_count - 1))
 
     if [ "$_pg_to_delete" -eq 1 ]; then
@@ -600,9 +618,11 @@ EOF
         _pg_prompt="Delete the other $_pg_to_delete files?"
     fi
 
-    if ! yn "$_pg_prompt"; then
-        verbose "dupes: skipped group $group_count"
-        return 0
+    if [ "$FORCE" -ne 1 ]; then
+        if ! yn "$_pg_prompt"; then
+            verbose "dupes: skipped group $group_count"
+            return 0
+        fi
     fi
 
     _pg_i=1
@@ -721,10 +741,12 @@ cmd_import() {
         return
     fi
 
-    if ! yn "copy these $count files?"; then
-        log 'import cancelled'
-        cleanup_tmp
-        return
+    if [ "$FORCE" -ne 1 ]; then
+        if ! yn "copy these $count files?"; then
+            log 'import cancelled'
+            cleanup_tmp
+            return
+        fi
     fi
 
     log "import: starting $count files..."
@@ -1124,6 +1146,10 @@ cmd_version() {
 }
 
 cmd_help() {
+    if man -w otb >/dev/null 2>&1; then
+        man otb
+        return 0
+    fi
     cat << 'EOF'
 Usage: otb [OPTION] [COMMAND] [ARGUMENTS...]
 
@@ -1131,36 +1157,36 @@ Commands (short/long):
     i, import       [DIR]   Import files from a folder/media device.
     t, tag          [FILE]  Add/remove tags from images.
     r, rate         [FILE]  Rate images (1-5 stars).
-    d, dupes        [DIR]   Find duplicate files.
-    a, audit        [DIR]   Check integrity of file collection.
+    d, dupes                Find and optionally delete duplicate files.
+    a, audit                Check integrity of file collection.
     v, version              Show version information.
-    config                  Edit configuration file. 
+    config                  Edit configuration file.
 
-Options:
+Options (must appear before the command):
     --target        [DIR]   Override root directory for this command.
     --template      [STR]   Override import template for this command.
     --dry-run               Show what would be done without executing.
-    -d, --delete            Delete duplicates (dupes only).
-    --fix                   Update hashes for corrupted/edited files (audit only)
-    --add                   Add new files to checksums (audit only)
+    -F, --force             Skip confirmation prompts (import, dupes).
     -v, --verbose           Show detailed output.
     -h, --help              Show this help message.
     -V, --version           Show version information.
 
+Subcommand options (appear after the command):
+    dupes:  -d, --delete
+    audit:  --fix, --add
+    tag:    -a/--add TAG, -d/--delete TAG, -l/--list, -r/--recursive
+    rate:   -s/--set N, -u/--up, -d/--down, -c/--clear, -l/--list, -r/--recursive
+
 Environment Variables:
     IMG_ROOT                Default file directory (default: $HOME/Pictures).
     IMPORT_TEMPLATE         Default import template (default: %Y/%m).
-    EDITOR                  Editor for config/tag editing (default: vi).
+    EDITOR                  Editor for config (default: vi).
+    FORCE / DRY_RUN / VERBOSE   Set to 1 to enable.
 
 Template Variables:
-    %Y                      Year (e.g., 2026)
-    %m                      Month (e.g., 09)
-    %d                      Day (e.g., 15)
-    %f                      Filename (without extension)
-    %e                      File extension (e.g., jpg)
-    %type                   File type (image/raw/video/doc/...)
-    %camera                 Camera make (from EXIF, empty if absent)
-    %model                  Camera model (from EXIF, empty if absent)
+    %Y %m %d %f %e %type %camera %model
+
+See also: man otb
 EOF
 }
 
@@ -1182,6 +1208,7 @@ main() {
             --target) TARGET_DIR="$2"; shift 2 ;;
             --template) TEMPLATE="$2"; shift 2 ;;
             --dry-run) DRY_RUN=1; shift ;;
+            -F|--force) FORCE=1; shift ;;
             -v|--verbose) VERBOSE=1; shift ;;
             -h|--help) cmd_help; exit 0;;
             -V|--version) cmd_version; exit 0 ;;
@@ -1190,14 +1217,12 @@ main() {
         esac
     done
 
-    chk_depends
-
     case "${1:-}" in
-        i|import) shift; cmd_import "$@" ;;
-        t|tag) shift; cmd_tag "$@" ;;
-        r|rate) shift; cmd_rate "$@" ;;
-        d|dupes) shift; cmd_dupes "$@" ;;
-        a|audit) shift; cmd_audit "$@" ;;
+        i|import) chk_depends; shift; cmd_import "$@" ;;
+        t|tag) chk_depends; shift; cmd_tag "$@" ;;
+        r|rate) chk_depends; shift; cmd_rate "$@" ;;
+        d|dupes) chk_depends; shift; cmd_dupes "$@" ;;
+        a|audit) chk_depends; shift; cmd_audit "$@" ;;
         v|version) cmd_version; exit 0 ;;
         config) cmd_config; exit 0 ;;
         ''|h|help) cmd_help; exit 0 ;;

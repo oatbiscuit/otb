@@ -1,9 +1,11 @@
-.TH OTB 1 "2026" "otb 0.2.3" "User Commands"
+.TH OTB 1 "2026" "otb 0.2.4" "User Commands"
 .SH NAME
-otb \- oatbiscuit's tool box for photo library management
+otb \- oatbiscuit's tool box for photo library and file management
 .SH SYNOPSIS
 .B otb
-[\fIOPTION\fR]... [\fICOMMAND\fR] [\fIARGUMENTS\fR]...
+[\fIGLOBAL\-OPTION\fP]...
+.I command
+[\fICOMMAND\-OPTION\fP]... [\fIARGUMENTS\fP]...
 .SH DESCRIPTION
 .B otb
 is a POSIX shell toolbox for organizing, tagging, rating, and auditing
@@ -11,6 +13,18 @@ personal media collections. It imports files from cameras and folders into
 a structured library, writes tags and star ratings into XMP sidecar files
 via \fBexiftool\fP(1), detects duplicate files using BLAKE3 checksums, and
 verifies library integrity.
+.PP
+Global options (\fB\-\-target\fP, \fB\-\-template\fP, \fB\-\-dry\-run\fP,
+\fB\-F\fP/\fB\-\-force\fP, \fB\-v\fP/\fB\-\-verbose\fP) must appear
+\fIbefore\fP the command. Subcommand options (\fB\-a\fP, \fB\-s\fP, etc.)
+must appear after it. For example:
+.PP
+.RS 4
+.nf
+otb --force import ~/DCIM
+otb tag -r -a vacation ~/Pictures
+.fi
+.RE
 .SH COMMANDS
 .TP
 .BR i ", " import " [\fIDIR\fR]"
@@ -20,8 +34,9 @@ existing files are skipped when byte-identical (compared by BLAKE3 hash).
 Non-identical collisions are renamed with a numeric suffix.
 .TP
 .BR t ", " tag " [\fIFILE\fR]..."
-Add tags to or remove tags from image files. Tags are stored in
-XMP sidecar files (or in the file itself when no sidecar exists).
+Add tags to or remove tags from image files. Tags are stored in XMP
+sidecar files; if none exists, one is created. The original image file
+is never modified.
 .TP
 .BR r ", " rate " [\fIFILE\fR]..."
 Assign, increment, decrement, clear, or list star ratings (1\-5) for
@@ -29,11 +44,14 @@ image files.
 .TP
 .BR d ", " dupes
 Scan the checksum database for duplicate files and optionally delete
-redundant copies.
+redundant copies. Takes no directory argument; operates on the entire
+checksum database.
 .TP
 .BR a ", " audit
 Verify checksums of known files, detect missing or corrupted files, and
-optionally scan the filesystem for new, unregistered files.
+optionally scan the filesystem for new, unregistered files. Operates on
+the library root (\fB\-\-target\fP or \fBroot_dir\fP); any positional
+arguments are ignored.
 .TP
 .BR v ", " version
 Print version, copyright, and license information.
@@ -54,8 +72,16 @@ Override the import path template for this invocation only.
 .B \-\-dry\-run
 Show what would be done without making any changes.
 .TP
+.B \-F ", " \-\-force
+Skip confirmation prompts. For \fBimport\fP, skips the "copy these N
+files?" prompt. For \fBdupes\fP \fB\-\-delete\fP, skips the per-group
+delete confirmation but still asks which file to keep. Has no effect on
+\fBtag\fP, \fBrate\fP, or \fBaudit\fP.
+.TP
 .BR \-d ", " \-\-delete
-When used with \fBdupes\fP, prompt for and delete redundant copies.
+When used with \fBdupes\fP, prompt for and delete redundant copies. This
+option has no effect with other commands (see \fBTAG OPTIONS\fP and
+\fBRATE OPTIONS\fP for their own \fB\-d\fP).
 .TP
 .B \-\-fix
 When used with \fBaudit\fP, update stored hashes for corrupted or edited
@@ -105,6 +131,11 @@ List existing ratings for each target file.
 .TP
 .BR \-r ", " \-\-recursive
 Recurse into directories to discover image files.
+.SH OPTION REUSE
+Note that some short options are reused across subcommands: \fB\-d\fP
+means \fB\-\-delete\fP for \fBtag\fP and \fBdupes\fP, but \fB\-\-down\fP for
+\fBrate\fP. Global options (\fB\-F\fP, \fB\-\-dry\-run\fP, \fB\-v\fP) must
+appear before the command; subcommand options appear after it.
 .SH FILES
 .TP
 .I $XDG_CONFIG_HOME/otb/config
@@ -113,10 +144,11 @@ Configuration file. Created with defaults on first run. Values use
 .TP
 .I $XDG_DATA_HOME/otb/checksums
 Checksum database. Each line is a BLAKE3 hash, the file path, and a
-timestamp, separated by \fB|\fP.
+timestamp, separated by \fB|\fP. Created automatically on first run.
 .TP
 .I $XDG_DATA_HOME/otb/metadata
-Cached tag and rating metadata, kept in sync with XMP sidecars.
+Cached tag and rating metadata, kept in sync with XMP sidecars. Created
+automatically on first run.
 .SH ENVIRONMENT
 .TP
 .B IMG_ROOT
@@ -129,13 +161,18 @@ Default import path template (default: \fI%Y/%m\fP).
 Editor used by \fBotb config\fP (default: \fIvi\fP).
 .TP
 .B DRY_RUN
-Set to \fI1\fP to enable dry\-run mode.
+Set to \fI1\fP to enable dry\-run mode. Equivalent to \fB\-\-dry\-run\fP.
+.TP
+.B FORCE
+Set to \fI1\fP to enable force mode. Equivalent to \fB\-\-force\fP.
 .TP
 .B VERBOSE
-Set to \fI1\fP to enable verbose output.
+Set to \fI1\fP to enable verbose output. Equivalent to \fB\-\-verbose\fP.
 .TP
 .B TEMPLATE
-Import template override (lower precedence than \fB\-\-template\fP).
+Import template override. Takes precedence over \fBIMPORT_TEMPLATE\fP and
+the \fBimport_template\fP configuration key, but not over
+\fB\-\-template\fP.
 .TP
 .B NO_COLOR
 When set, disables ANSI color output.
@@ -245,16 +282,17 @@ otb audit --fix --add
 Success.
 .TP
 .B 1
-An error occurred (for \fBaudit\fP, also returned when corrupted or missing
-files are detected).
+An error occurred. This includes invalid usage within a subcommand
+(e.g., a missing argument). For \fBaudit\fP, also returned when
+corrupted or missing files are detected.
 .TP
 .B 2
-Invalid command line usage.
+Unknown top-level option or command.
 .SH NOTES
 Tags and ratings are written to XMP sidecar files named
-\fI<filename>.xmp\fP alongside each image. When no sidecar exists, metadata
-is written to the image file itself. The metadata cache is refreshed
-automatically after tag and rate operations.
+\fI<filename>.xmp\fP alongside each image. If no sidecar exists, one is
+created; the original image file is never modified.
+The metadata cache is refreshed automatically after tag and rate operations.
 .PP
 Duplicate detection relies on the checksum database populated during
 \fBimport\fP. Files added to the library by other means should be registered
