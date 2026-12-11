@@ -5,7 +5,7 @@
 # Copyright (c) 2026 oatbiscuit (https://github.com/oatbiscuit/)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-readonly VERSION="0.2.5"
+readonly VERSION="0.2.6"
 readonly APP_DIR="otb"
 readonly XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 readonly XDG_DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
@@ -128,14 +128,18 @@ root_dir = ~/Pictures
 # Available variables:
 #   %Y                  - Year (e.g., 2026)
 #   %m                  - Month (e.g., 05)
+#   %B                  - Full month name (e.g., October)
+#   %b                  - Abbreviated month name (e.g., Oct)
 #   %d                  - Day (e.g., 10)
 #   %f                  - Filename (without extension)
 #   %e                  - File extension (e.g., jpg)
 #   %type               - File type (image/raw/video/doc/audio/archive/other)
 #   %camera             - Camera make from EXIF (empty if not present)
 #   %model              - Camera model from EXIF (empty if not present)
+#   %lens               - Lens model from EXIF (empty if not present)
 # Examples:
 #   %Y/%m              -> 2026/10/
+#   %Y/%B              -> 2026/October/
 #   %Y-%m-%d           -> 2026-05-10/
 #   %Y/%m/%d           -> 2026/05/10/
 #   Events/%Y/%m       -> Events/2026/05/
@@ -164,6 +168,42 @@ human_size() {
     else
         printf '%d B' "$bytes"
     fi
+}
+
+month_name () {
+    case "$1" in
+        01) printf '%s' "January" ;;
+        02) printf '%s' "February" ;;
+        03) printf '%s' "March" ;;
+        04) printf '%s' "April" ;;
+        05) printf '%s' "May" ;;
+        06) printf '%s' "June" ;;
+        07) printf '%s' "July" ;;
+        08) printf '%s' "August" ;;
+        09) printf '%s' "September" ;;
+        10) printf '%s' "October" ;;
+        11) printf '%s' "November" ;;
+        12) printf '%s' "December" ;;
+        *)  printf '%s' "$1" ;;
+    esac
+}
+
+month_abbr () {
+    case "$1" in
+        01) printf '%s' "Jan" ;;
+        02) printf '%s' "Feb" ;;
+        03) printf '%s' "Mar" ;;
+        04) printf '%s' "Apr" ;;
+        05) printf '%s' "May" ;;
+        06) printf '%s' "Jun" ;;
+        07) printf '%s' "Jul" ;;
+        08) printf '%s' "Aug" ;;
+        09) printf '%s' "Sep" ;;
+        10) printf '%s' "Oct" ;;
+        11) printf '%s' "Nov" ;;
+        12) printf '%s' "Dec" ;;
+        *)  printf '%s' "$1" ;;
+    esac
 }
 
 expand_path() {
@@ -275,6 +315,14 @@ get_camera_model() {
     _model=$(exiftool -s3 -Model "$file" 2>/dev/null | head -1)
     if [ -n "$_model" ]; then
         sanitize_filename "$_model"
+    fi
+}
+
+get_lens_model() {
+    file="$1"
+    _lens=$(exiftool -s3 -LensModel "$file" 2>/dev/null | head -1)
+    if [ -n "$_lens" ]; then
+        sanitize_filename "$_lens"
     fi
 }
 
@@ -664,32 +712,35 @@ build_target_path() {
     filename="${file##*/}"
     extension="${filename##*.}"
     basename="${filename%.*}"
+    _month_b=$(month_abbr "$month")
+    _month_B=$(month_name "$month")
 
     result="$template"
+
+    case "$result" in *%type*)
+        _type=$(get_file_type "$file")
+        result=$(echo "$result" | sed "s/%type/$_type/g")
+    ;; esac
+    case "$result" in *%camera*)
+        _camera=$(get_camera_make "$file")
+        result=$(echo "$result" | sed "s/%camera/$_camera/g")
+    ;; esac
+    case "$result" in *%model*)
+        _model=$(get_camera_model "$file")
+        result=$(echo "$result" | sed "s/%model/$_model/g")
+    ;; esac
+    case "$result" in *%lens*)
+        _lens=$(get_lens_model "$file")
+        result=$(echo "$result" | sed "s/%lens/$_lens/g")
+    ;; esac
+
     result=$(echo "$result" | sed "s/%Y/$year/g")
     result=$(echo "$result" | sed "s/%m/$month/g")
+    result=$(echo "$result" | sed "s/%b/$_month_b/g")
+    result=$(echo "$result" | sed "s/%B/$_month_B/g")
     result=$(echo "$result" | sed "s/%d/$day/g")
     result=$(echo "$result" | sed "s/%f/$basename/g")
     result=$(echo "$result" | sed "s/%e/$extension/g")
-
-    case "$result" in
-        *%type*)
-            _type=$(get_file_type "$file")
-            result=$(echo "$result" | sed "s/%type/$_type/g")
-            ;;
-    esac
-    case "$result" in
-        *%camera*)
-            _camera=$(get_camera_make "$file")
-            result=$(echo "$result" | sed "s/%camera/$_camera/g")
-            ;;
-    esac
-    case "$result" in
-        *%model*)
-            _model=$(get_camera_model "$file")
-            result=$(echo "$result" | sed "s/%model/$_model/g")
-            ;;
-    esac
 
     result=$(echo "$result" | sed 's/\/\//\//g' | sed 's/^\/\///')
     echo "$result"
@@ -1184,7 +1235,7 @@ Environment Variables:
     FORCE / DRY_RUN / VERBOSE   Set to 1 to enable.
 
 Template Variables:
-    %Y %m %d %f %e %type %camera %model
+    %Y %m %B %b %d %f %e %type %camera %model %lens
 
 See also: man otb
 EOF

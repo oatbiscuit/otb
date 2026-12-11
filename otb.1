@@ -1,4 +1,4 @@
-.TH OTB 1 "2026" "otb 0.2.5" "User Commands"
+.TH OTB 1 "2026" "otb 0.2.6" "User Commands"
 .SH NAME
 otb \- oatbiscuit's tool box for photo library and file management
 .SH SYNOPSIS
@@ -204,6 +204,12 @@ Year (e.g., 2026)
 .B %m
 Month (e.g., 05)
 .TP
+.B %B
+Full month name (e.g., May)
+.TP
+.B %b
+Abbreviated month name (e.g., Jan, Feb, May, Dec)
+.TP
 .B %d
 Day (e.g., 10)
 .TP
@@ -221,6 +227,14 @@ Camera make from EXIF (empty if absent)
 .TP
 .B %model
 Camera model from EXIF (empty if absent)
+.TP
+.B %lens
+Lens model from EXIF (empty if absent)
+.PP
+When template variables are used in the filename portion of a template
+(i.e., when the template contains \fB%f\fP or \fB%e\fP), the resulting
+filename is lowercased and sanitized: spaces become underscores, and
+characters outside \fB[a-z0-9._-]\fP are replaced with underscores.
 .SH DEPENDENCIES
 .TP
 .B b3sum
