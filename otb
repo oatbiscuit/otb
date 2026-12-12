@@ -5,7 +5,7 @@
 # Copyright (c) 2026 oatbiscuit (https://github.com/oatbiscuit/)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-readonly VERSION="0.2.6"
+readonly VERSION="0.2.7"
 readonly APP_DIR="otb"
 readonly XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 readonly XDG_DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
@@ -23,6 +23,7 @@ VERBOSE="${VERBOSE:-0}"
 FORCE="${FORCE:-0}"
 TEMPLATE="${TEMPLATE:-}"
 IMPORT_TEMPLATE="${IMPORT_TEMPLATE:-}"
+EXIF_CACHE="${EXIF_CACHE:-}"
 
 if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
     readonly C_YELLOW='\033[1;33m'
@@ -108,9 +109,14 @@ ask_number() {
 }
 
 cleanup_tmp() {
+    EXIF_CACHE=""
     if [ -n "${tmp_files:-}" ]; then
         rm -f "$tmp_files"
         tmp_files=""
+    fi
+    if [ -n "${tmp_exif:-}" ]; then
+        rm -f "$tmp_exif"
+        tmp_exif=""
     fi
     trap - EXIT INT TERM
 }
@@ -250,6 +256,32 @@ get_root() {
     printf '%s\n' "$result"
 }
 
+cache_exif_metadata() {
+    _src="$1"
+    _cache="$2"
+
+    find "$_src" -type f -exec exiftool -T -q \
+        -FilePath -DateTimeOriginal -Make -Model -LensModel \
+        -d '%Y-%m-%d' {} + 2>/dev/null > "$_cache" || true
+}
+
+exif_field() {
+    _cache="$1"
+    _file="$2"
+    _n="$3"
+
+    [ -f "$_cache" ] || return 0
+
+    _val=$(awk -F'\t' -v f="$_file" -v n="$_n" '
+        $1 == f { print $n; exit }
+    ' "$_cache" 2>/dev/null)
+
+    case "$_val" in
+        -)  printf '' ;;
+        *)  printf '%s\n' "$_val" ;;
+    esac
+}
+
 get_import_template() {
     if [ -n "$TEMPLATE" ]; then
         echo "$TEMPLATE"
@@ -304,6 +336,15 @@ find_images() {
 
 get_camera_make() {
     file="$1"
+
+    if [ -n "$EXIF_CACHE" ]; then
+        _make=$(exif_field "$EXIF_CACHE" "$file" 3)
+        if [ -n "$_make" ]; then
+            sanitize_filename "$_make"
+            return
+        fi
+    fi
+
     _make=$(exiftool -s3 -Make "$file" 2>/dev/null | head -1)
     if [ -n "$_make" ]; then
         sanitize_filename "$_make"
@@ -312,6 +353,15 @@ get_camera_make() {
 
 get_camera_model() {
     file="$1"
+
+    if [ -n "$EXIF_CACHE" ]; then
+        _model=$(exif_field "$EXIF_CACHE" "$file" 4)
+        if [ -n "$_model" ]; then
+            sanitize_filename "$_model"
+            return
+        fi
+    fi
+
     _model=$(exiftool -s3 -Model "$file" 2>/dev/null | head -1)
     if [ -n "$_model" ]; then
         sanitize_filename "$_model"
@@ -320,6 +370,15 @@ get_camera_model() {
 
 get_lens_model() {
     file="$1"
+
+    if [ -n "$EXIF_CACHE" ]; then
+        _lens=$(exif_field "$EXIF_CACHE" "$file" 5)
+        if [ -n "$_lens" ]; then
+            sanitize_filename "$_lens"
+            return
+        fi
+    fi
+
     _lens=$(exiftool -s3 -LensModel "$file" 2>/dev/null | head -1)
     if [ -n "$_lens" ]; then
         sanitize_filename "$_lens"
@@ -400,6 +459,14 @@ clear_rating() {
 
 get_image_date() {
     file="$1"
+
+    if [ -n "$EXIF_CACHE" ]; then
+        _d=$(exif_field "$EXIF_CACHE" "$file" 2)
+        if [ -n "$_d" ]; then
+            printf '%s\n' "$_d"
+            return
+        fi
+    fi
 
     date=$(exiftool -s3 -DateTimeOriginal -d "%Y-%m-%d" "$file" 2>/dev/null | head -1)
 
@@ -742,6 +809,7 @@ build_target_path() {
     result=$(echo "$result" | sed "s/%f/$basename/g")
     result=$(echo "$result" | sed "s/%e/$extension/g")
 
+    result=$(echo "$result" | sed 's|/-/|/|g; s|/-$||; s|^/-||')
     result=$(echo "$result" | sed 's/\/\//\//g' | sed 's/^\/\///')
     echo "$result"
 }
@@ -775,7 +843,8 @@ cmd_import() {
     log "target location: ${target}"
 
     tmp_files=$(mktemp) || die "could not create temp file"
-    trap 'rm -f "$tmp_files"' EXIT INT TERM
+    tmp_exif=$(mktemp) || die "could not create temp file"
+    trap 'rm -f "$tmp_files" "$tmp_exif"' EXIT INT TERM
 
     find "$src" -type f > "$tmp_files" 2>/dev/null || true
     count=$(wc -l < "$tmp_files")
@@ -799,6 +868,10 @@ cmd_import() {
             return
         fi
     fi
+
+    log 'import: indexing metadata...'
+    cache_exif_metadata "$src" "$tmp_exif"
+    EXIF_CACHE="$tmp_exif"
 
     log "import: starting $count files..."
 

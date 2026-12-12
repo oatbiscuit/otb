@@ -1,4 +1,4 @@
-.TH OTB 1 "2026" "otb 0.2.6" "User Commands"
+.TH OTB 1 "2026" "otb 0.2.7" "User Commands"
 .SH NAME
 otb \- oatbiscuit's tool box for photo library and file management
 .SH SYNOPSIS
@@ -32,6 +32,11 @@ Import files from \fIDIR\fP (a folder or mounted media device) into the
 library root. Files are placed according to the import template and
 existing files are skipped when byte-identical (compared by BLAKE3 hash).
 Non-identical collisions are renamed with a numeric suffix.
+.PP
+Metadata for all files is read in a single batched \fBexiftool\fP call
+before the copy loop begins, which is significantly faster than per-file
+invocations. A brief "indexing metadata..." message appears during this
+phase.
 .TP
 .BR t ", " tag " [\fIFILE\fR]..."
 Add tags to or remove tags from image files. Tags are stored in XMP
@@ -241,7 +246,8 @@ characters outside \fB[a-z0-9._-]\fP are replaced with underscores.
 BLAKE3 checksum utility, required for import, dupes, and audit.
 .TP
 .B exiftool
-Required for reading and writing EXIF/XMP metadata.
+Required for reading and writing EXIF/XMP metadata. \fBimport\fP invokes
+it once per batch; \fBtag\fP and \fBrate\fP invoke it per file.
 .SH EXAMPLES
 Import the contents of a mounted camera:
 .PP
@@ -305,12 +311,18 @@ Unknown top-level option or command.
 .SH NOTES
 Tags and ratings are written to XMP sidecar files named
 \fI<filename>.xmp\fP alongside each image. If no sidecar exists, one is
-created; the original image file is never modified.
-The metadata cache is refreshed automatically after tag and rate operations.
+created; the original image file is never modified. The metadata cache is
+refreshed automatically after tag and rate operations.
 .PP
 Duplicate detection relies on the checksum database populated during
 \fBimport\fP. Files added to the library by other means should be registered
 with \fBotb audit --add\fP.
+.PP
+When a template variable resolves to an empty value (for example,
+\fB%lens\fP on a file with no \fBLensModel\fP tag), the resulting empty
+path component is removed. Components that resolve to the literal
+string \fB-\fP (which \fBexiftool\fP emits for tags present but undefined)
+are also removed.
 .SH BUGS
 Report bugs at: https://github.com/oatbiscuit/otb/issues
 .SH AUTHOR
